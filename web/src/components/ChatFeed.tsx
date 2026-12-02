@@ -3,10 +3,11 @@
 // text, tool calls with output, VALOR's checks. Finished steps fold into one line each (▸ opens them again).
 // Actions that change something wait on an approval card. The file's order is explained just below *wags tail*
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-// API calls, the map type, and the question cards UwU
+// API calls, the map type, the question cards, and icons UwU
 import { ApiError, get, patch, post } from "../api";
 import { Topology } from "../types";
 import { QuestionCards } from "./ChatQuestions";
+import { Icon, IconName } from "./ui";
 
 // Saved chats (chat builder and range chats). A turn runs on the server; while it runs the assistant message is
 // polled and its steps form a live feed: reasoning, text, tool calls with their output, VALOR's checks. Finished
@@ -171,11 +172,11 @@ function Fold({ live, summary, className, children }: { live: boolean; summary: 
 // ---- The feed's steps -------------------------------------------------------------------------------------------
 
 /** A tool step's status: its icon and the words after it. */
-// STATUS: each tool status's icon and words UwU
-const STATUS: Record<string, [string, string]> = {
-  queued: ["…", "waits"], pending: ["⏸", "waits for you"], approved: ["…", "approved"], running: ["", "running"],
-  done: ["✓", ""], failed: ["✗", "failed"], denied: ["⊘", "denied"], refused: ["⊘", "not allowed in this mode"],
-  cancelled: ["⊘", "cancelled"],
+// STATUS: each tool status's icon (an SVG icon name, null = none) and words UwU
+const STATUS: Record<string, [IconName | null, string]> = {
+  queued: ["dots", "waits"], pending: ["pause", "waits for you"], approved: ["dots", "approved"], running: [null, "running"],
+  done: ["check", ""], failed: ["x", "failed"], denied: ["ban", "denied"], refused: ["ban", "not allowed in this mode"],
+  cancelled: ["ban", "cancelled"],
 };
 
 /** "12 s" or "3 min" from start to end (or now). */
@@ -198,7 +199,7 @@ function Diff({ text }: { text: string }) {
 // ToolStep: one tool call: icon, name, summary, status, exit code, time, "read-only"; open it for the purpose, the
 // command or file content, the spec diff, and the output ^w^
 function ToolStep({ step, live }: { step: Step; live: boolean }) {
-  const [icon, label] = STATUS[step.status ?? "done"] ?? ["", step.status];
+  const [icon, label] = STATUS[step.status ?? "done"] ?? [null, step.status];
   const input = step.input ?? {};
   // The opened part UwU
   const body = (
@@ -215,7 +216,7 @@ function ToolStep({ step, live }: { step: Step; live: boolean }) {
   return (
     <Fold live={live && (step.status === "running" || step.status === "pending")} className={`step tool ${step.status}`}
       summary={<>
-        <span className={`step-icon ${step.status}`}>{step.status === "running" ? <span className="spinner" /> : icon}</span>
+        <span className={`step-icon ${step.status}`}>{step.status === "running" ? <span className="spinner" /> : icon && <Icon name={icon} size={14} />}</span>
         <span className="step-name">{step.name?.replace(/_/g, " ")}</span>
         <span className="step-summary mono">{step.summary}</span>
         <span className="muted small step-meta">

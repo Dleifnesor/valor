@@ -54,7 +54,7 @@ export function Dashboard({ ranges, canOperate }: { ranges: RangeRow[] | null; c
         {/* Health: a big ok/bad mark, the count, which checks fail, and the job queue */}
         <Card title="Health">
           <div className="health">
-            <span className={`health-mark ${problems.length ? "bad" : "ok"}`}><Icon name={problems.length ? "info" : "check"} size={30} /></span>
+            <span className={`health-mark ${problems.length ? "bad" : "ok"}`}><Icon name={problems.length ? "info" : "check"} size={18} /></span>
             <div>
               <b>{problems.length ? `${problems.length} of ${data.checks.length} checks need attention` : `All ${data.checks.length} checks pass`}</b>
               {problems.length > 0 && <div className="error-text small">{problems.map((check) => check.name).join(", ")}</div>}

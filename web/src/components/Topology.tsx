@@ -10,7 +10,7 @@ import {
 } from "@xyflow/react";
 // The map types, menu items, and showMenu >w<
 import { Change, TopoEdge, TopoNode, Topology as Topo } from "../types";
-import { MenuItems } from "./ui";
+import { Icon, MenuItems } from "./ui";
 import { showMenu } from "./ContextMenu";
 
 // View-only map of a range. Layout is computed here (no dragging, no editing): Internet on top, the range router
@@ -510,7 +510,7 @@ function RulesPanel({ rules, label, edgeActions, onClose }: {
       {/* Title and close */}
       <div className="card-head">
         <h2>{rules.length > 1 ? `${rules.length} traffic rules` : "Traffic rule"}</h2>
-        <button className="btn ghost small" onClick={onClose} aria-label="Close">✕</button>
+        <button className="btn ghost small" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
       </div>
       {/* One block per rule: from, to, what it allows, why, and the caller's buttons */}
       <div className="card-body">
@@ -541,7 +541,7 @@ function NodePanel({ node, onConsole, nodeActions, onClose }: {
       {/* Title and close */}
       <div className="card-head">
         <h2>{node.label}</h2>
-        <button className="btn ghost small" onClick={onClose} aria-label="Close">✕</button>
+        <button className="btn ghost small" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
       </div>
       <div className="card-body">
         {/* The facts depend on the kind: VPN, segment, or host/router */}

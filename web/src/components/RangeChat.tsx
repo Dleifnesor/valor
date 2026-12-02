@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 // API calls, useApi, ErrorBox, the chat building blocks from ChatFeed, and the map's View type UwU
 import { ApiError, get, post } from "../api";
 import { useApi } from "../hooks";
-import { ErrorBox } from "./ui";
+import { ErrorBox, Icon } from "./ui";
 import { BuilderInfo, ChatLog, Mode, PendingApproval, ProviderPick, useChat } from "./ChatFeed";
 import type { View } from "./VmForms";
 
@@ -89,7 +89,7 @@ export function RangeChat({ name, chatId, onView, onReview, onClose }: {
           <option value="">New conversation</option>
           {(list.data?.chats ?? []).map((summary) => <option key={summary.id} value={summary.id}>{summary.title || `Conversation ${summary.id}`}</option>)}
         </select>
-        <button className="btn ghost small" onClick={onClose} aria-label="Close chat">✕</button>
+        <button className="btn ghost small" onClick={onClose} aria-label="Close chat"><Icon name="x" size={16} /></button>
       </div>
       {/* No AI provider: say so. Otherwise the whole chat */}
       {info.data && !info.data.configured ? (

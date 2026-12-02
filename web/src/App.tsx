@@ -178,14 +178,14 @@ function Shell({ me, setMe }: { me: Me; setMe: (session: Me | null) => void }) {
         <a className="brand" href="#/dashboard">
           <Logo size={24} />
           <b>VALOR</b>
-          <span className="version">Lab Ranges {me.version}</span>
+          <span className="version">{me.version}</span>
         </a>
         <Search ranges={ranges.data?.ranges ?? []} />
         <span className="grow" />
         {canOperate && (
           <>
             <button className="btn primary" onClick={() => go("ranges/new")}><Icon name="plus" size={15} /> Create range</button>
-            <button className="btn primary hide-narrow" onClick={() => go("builder")}><Icon name="chat" size={15} /> Chat builder</button>
+            <button className="btn hide-narrow" onClick={() => go("builder")}><Icon name="chat" size={15} /> Chat builder</button>
           </>
         )}
         <UserMenu me={me} onSignOut={signOut} />
