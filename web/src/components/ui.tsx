@@ -13,7 +13,8 @@ export type IconName =
   | "dashboard" | "ranges" | "jobs" | "users" | "audit" | "settings" | "bell" | "logout" | "menu" | "plus"
   | "refresh" | "shield" | "account" | "theme" | "disc" | "copy" | "chat" | "chats" | "server" | "vm" | "play"
   | "power" | "stop" | "terminal" | "camera" | "check" | "key" | "file" | "book" | "clock" | "info" | "map"
-  | "caret" | "search" | "edit" | "trash" | "mail" | "link" | "bot" | "lock" | "download";
+  | "caret" | "search" | "edit" | "trash" | "mail" | "link" | "bot" | "lock" | "download" | "x" | "ban" | "pause"
+  | "dots";
 
 // PATHS: each icon as an SVG path on a 24x24 grid (drawn as strokes, like a line-art icon set) OwO
 const PATHS: Record<IconName, string> = {
@@ -62,6 +63,11 @@ const PATHS: Record<IconName, string> = {
   bot: "M5 8h14v11H5zm7-5v5M9 13h.01M15 13h.01M2 12v4m20-4v4",
   lock: "M5 11h14v10H5zm3 0V7a4 4 0 0 1 8 0v4",
   download: "M12 3v12m-5-5 5 5 5-5M5 20h14",
+  // Small marks: close (x), not allowed (ban), waiting (pause), queued (dots) ^w^
+  x: "M6 6l12 12M18 6 6 18",
+  ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+  pause: "M9 5v14M15 5v14",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
 };
 
 // Icon: draws one icon in the current text color (stroke="currentColor"), hidden from screen readers (aria-hidden;
@@ -87,7 +93,7 @@ export function Logo({ size = 30 }: { size?: number }) {
   );
 }
 
-// Modal: a dialog over the page: a title bar with ✕, the body, and an optional footer. Escape or a click on the dark
+// Modal: a dialog over the page: a title bar with a close (x) button, the body, and an optional footer. Escape or a click on the dark
 // backdrop closes it >w<
 export function Modal({ title, children, footer, onClose, wide }: {
   title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; wide?: boolean;
@@ -106,7 +112,7 @@ export function Modal({ title, children, footer, onClose, wide }: {
         {/* Title and close button */}
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="btn ghost small" onClick={onClose} aria-label="Close">✕</button>
+          <button className="btn ghost small" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
         {/* The content, then the footer (buttons) when given */}
         <div className="modal-body">{children}</div>
