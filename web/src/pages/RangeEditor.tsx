@@ -136,8 +136,8 @@ export function RangeEditor({ name, canEdit }: { name?: string; canEdit: boolean
         <div className="stack">
           <div className="muted small">
             A range spec lists segments (VLANs), hosts and the traffic allowed between segments; everything else is
-            blocked. Saving does not build anything - you review and approve a plan first. In milestone 2 the chat
-            builder writes this for you.
+            blocked. Saving does not build anything - you review and approve a plan first. The chat builder can write
+            a spec for you from a description.
           </div>
           <textarea name="spec" className="code" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)}
             aria-label="Range spec (YAML)" />
