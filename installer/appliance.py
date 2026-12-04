@@ -37,6 +37,19 @@ STAGE = "/var/lib/valor-install"
 PAYLOAD_DIRS = ["valor", "appliance", "roles", "baselines", "templates", "examples"]
 PAYLOAD_FILES = ["pyproject.toml", "README.md"]
 
+# SETUP_*: setup.sh runs as its own systemd unit, not as a child of the guest agent. Its apt step can upgrade or
+# restart qemu-guest-agent (a new package, or needrestart after a library update), and a restarting agent kills its
+# children and forgets their process ids. The runner leaves setup.sh's exit code in SETUP_EXIT when it ends ^w^
+SETUP_UNIT = "valor-setup"
+SETUP_LOG = "/var/log/valor-setup.log"
+SETUP_EXIT = "/run/valor-setup.exit"
+SETUP_RUNNER = "/run/valor-setup.sh"
+SETUP_RUNNER_SCRIPT = f"""#!/bin/bash
+# Started by the VALOR installer as the {SETUP_UNIT} unit: run setup.sh (install|upgrade), keep its exit code
+bash {STAGE}/src/appliance/setup.sh "$1" > {SETUP_LOG} 2>&1
+echo "$?" > {SETUP_EXIT}
+"""
+
 
 # payload(): a tar.gz of everything the VM needs (the web UI must be built), owned by root, without __pycache__, plus a
 # VERSION file UwU
@@ -223,11 +236,16 @@ def boot(facts: Facts, vmid: int) -> str:
     return ip
 
 
-# provision(): copy the payload and the files (config, secrets) in, unpack, and run setup.sh in the background,
-# showing its "[time] step" lines as they appear; fail with the log's last lines if it fails (40 minutes max) >w<
+# provision(): copy the payload and the files (config, secrets) in, unpack, and run setup.sh as its own systemd unit,
+# showing its "[time] step" lines as they appear (also while the guest agent restarts); fail with the log's last
+# lines if it fails (40 minutes max) >w<
 def provision(settings: Answers, facts: Facts, vmid: int, mode: str, files: dict[str, str | bytes]) -> None:
     """files: staging-relative name -> content (config, secrets). Runs setup.sh and streams its log."""
     node = facts.node
+    # a setup that is still running (from an installer that was stopped) would lose its files to the copy below
+    if _setup_state(node, vmid) == "running":
+        raise SystemExit(f"an earlier appliance setup is still running in the VM ({SETUP_UNIT}); wait until it ends "
+                         f"(see {SETUP_LOG} in the VM), then run the installer again")
     data = payload()
     ui.info(f"copying VALOR {VERSION} into the VM ({len(data) // 1024} KiB over the guest agent)")
     guest.check(node, vmid, f"set -e; rm -rf {STAGE}; install -d -m 0700 {STAGE}")
@@ -236,29 +254,66 @@ def provision(settings: Answers, facts: Facts, vmid: int, mode: str, files: dict
         guest.write_file(node, vmid, f"{STAGE}/{name}", content)
     guest.check(node, vmid, f"set -e; mkdir -p {STAGE}/src; tar -xzf {STAGE}/payload.tar.gz -C {STAGE}/src")
     ui.info("running the appliance setup inside the VM (packages, TLS, firewall, services) - a few minutes")
-    # setup.sh runs for minutes: start it in the background and follow its log (its "[time] step" lines)
-    pid = guest.start_script(node, vmid, f"exec bash {STAGE}/src/appliance/setup.sh {mode} > /var/log/valor-setup.log 2>&1")
-    shown, end = 0, time.time() + 2400
+    # setup.sh runs for minutes: start it as its own unit and follow its log (its "[time] step" lines)
+    guest.write_file(node, vmid, SETUP_RUNNER, SETUP_RUNNER_SCRIPT, mode="0700")
+    guest.check(node, vmid, f"rm -f {SETUP_EXIT}")
+    try:
+        guest.check(node, vmid, f"systemd-run --unit={SETUP_UNIT} --collect --quiet /bin/bash {SETUP_RUNNER} {mode}")
+    except CommandError:
+        pass    # the agent restarted before it could answer (setup's first step can restart it): the unit's state says
+    except RuntimeError as e:
+        raise SystemExit(f"could not start the appliance setup: {e}")
+    shown, end, said_agent = 0, time.time() + 2400, False
     while time.time() < end:
         time.sleep(4)
-        try:
-            log = guest.read_file(node, vmid, "/var/log/valor-setup.log")
-        except CommandError:
-            log = ""
-        lines = log.splitlines()
-        for line in lines[shown:]:
-            if line.startswith("[") or line.startswith("ERROR") or line.startswith("WARN"):
-                ui.info(ui.dim(line))
-        shown = len(lines)
-        status = guest.status(node, vmid, pid)
-        if status.get("exited"):
-            if int(status.get("exitcode", 1)) != 0:
-                tail = "\n".join(lines[-25:])
-                raise SystemExit(f"appliance setup failed (exit {status.get('exitcode')}). Last lines of "
-                                 f"/var/log/valor-setup.log in the VM:\n{tail}")
+        lines = _setup_log(node, vmid)
+        if lines is not None:
+            shown = _show_steps(lines, shown)
+        state = _setup_state(node, vmid)
+        if state is None:
+            if not said_agent:
+                ui.info(ui.dim("the guest agent is not answering (restarted by a package update?); "
+                               "the setup keeps running in the VM"))
+                said_agent = True
+            continue
+        if state == "running":
+            continue
+        lines = _setup_log(node, vmid) or lines or []   # the lines written since the last read
+        shown = _show_steps(lines, shown)
+        if state == "0":
             ui.ok("appliance setup finished")
             return
-    raise SystemExit("appliance setup did not finish within 40 minutes; see /var/log/valor-setup.log in the VM")
+        why = "ended without an exit code (killed, or never started)" if state == "lost" else f"failed (exit {state})"
+        tail = "\n".join(lines[-25:])
+        raise SystemExit(f"appliance setup {why}. Last lines of {SETUP_LOG} in the VM:\n{tail}")
+    raise SystemExit(f"appliance setup did not finish within 40 minutes; see {SETUP_LOG} in the VM")
+
+
+# _setup_log(): setup.sh's log as lines, or None while the guest agent does not answer UwU
+def _setup_log(node: str, vmid: int) -> list[str] | None:
+    try:
+        return guest.read_file(node, vmid, SETUP_LOG).splitlines()
+    except CommandError:
+        return None
+
+
+# _show_steps(): print the log's new "[time] step", ERROR and WARN lines; returns how many lines are shown now >w<
+def _show_steps(lines: list[str], shown: int) -> int:
+    for line in lines[shown:]:
+        if line.startswith(("[", "ERROR", "WARN")):
+            ui.info(ui.dim(line))
+    return max(shown, len(lines))
+
+
+# _setup_state(): "running", setup.sh's exit code ("0" = done), "lost" (the unit ended without writing one), or None
+# while the guest agent does not answer (it is being upgraded or restarted) OwO
+def _setup_state(node: str, vmid: int) -> str | None:
+    try:
+        out = guest.check(node, vmid, f"systemctl is-active --quiet {SETUP_UNIT} && echo running "
+                                      f"|| cat {SETUP_EXIT} 2>/dev/null || echo lost")
+    except (CommandError, TimeoutError):
+        return None
+    return out.strip() or "lost"
 
 
 # JOBS_DIR: where the VM keeps engine jobs OwO

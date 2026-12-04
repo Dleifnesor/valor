@@ -85,7 +85,8 @@ As root on the Proxmox node, from your checkout:
 
 It packs the working tree (engine, web service, built UI, roles, baselines, catalogs), waits for running jobs in
 the VALOR VM, then installs it there over the guest agent. Data, accounts and settings are kept. The setup log
-inside the VM is `/var/log/valor-setup.log`.
+inside the VM is `/var/log/valor-setup.log`. Setup runs as its own systemd unit (`valor-setup`), so it keeps going
+when its package step upgrades or restarts the guest agent; the installer picks the log back up once the agent answers.
 
 To test the installer itself, use a throwaway Proxmox VE: a nested Proxmox VE VM (a range host with `nested: true`) on
 an isolated test network, as the portability test did ([ROADMAP #17](../ROADMAP.md)).

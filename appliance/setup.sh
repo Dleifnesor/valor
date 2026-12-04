@@ -5,7 +5,8 @@
 # folders, the Python environment and VALOR's code, content and the web UI, config and secrets, TLS, nginx, the
 # firewall, the services, the first admin, automatic updates, a self-check, and wiping the secrets *wags tail*
 # VALOR appliance setup. Runs as root inside the VALOR VM (Ubuntu 24.04 LTS), started by the installer over the
-# QEMU guest agent:   setup.sh install | upgrade
+# QEMU guest agent as the transient unit valor-setup (so an agent restart during apt doesn't stop it):
+#   setup.sh install | upgrade
 #
 # Idempotent. Inputs in /var/lib/valor-install (root-only, removed at the end):
 #   src/            the release payload          config.toml   engine + web settings
