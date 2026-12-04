@@ -14,7 +14,7 @@ export type IconName =
   | "refresh" | "shield" | "account" | "theme" | "disc" | "copy" | "chat" | "chats" | "server" | "vm" | "play"
   | "power" | "stop" | "terminal" | "camera" | "check" | "key" | "file" | "book" | "clock" | "info" | "map"
   | "caret" | "search" | "edit" | "trash" | "mail" | "link" | "bot" | "lock" | "download" | "x" | "ban" | "pause"
-  | "dots";
+  | "dots" | "alert" | "check-circle";
 
 // PATHS: each icon as an SVG path on a 24x24 grid (drawn as strokes, like a line-art icon set) OwO
 const PATHS: Record<IconName, string> = {
@@ -63,11 +63,14 @@ const PATHS: Record<IconName, string> = {
   bot: "M5 8h14v11H5zm7-5v5M9 13h.01M15 13h.01M2 12v4m20-4v4",
   lock: "M5 11h14v10H5zm3 0V7a4 4 0 0 1 8 0v4",
   download: "M12 3v12m-5-5 5 5 5-5M5 20h14",
-  // Small marks: close (x), not allowed (ban), waiting (pause), queued (dots) ^w^
+  // Small marks: close (x), not allowed (ban), waiting (pause), queued (dots), warning sign (alert), all good
+  // (check-circle) ^w^
   x: "M6 6l12 12M18 6 6 18",
   ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
   pause: "M9 5v14M15 5v14",
   dots: "M5 12h.01M12 12h.01M19 12h.01",
+  alert: "M12 3 2 20h20zm0 6.5v5m0 3h.01",
+  "check-circle": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm-4.5-9 3 3 6-6",
 };
 
 // Icon: draws one icon in the current text color (stroke="currentColor"), hidden from screen readers (aria-hidden;
@@ -155,24 +158,28 @@ export function Loading({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-// STATE_CLASS: which color class each state word gets ^w^
+// STATE_CLASS: which color class each state word gets; MARK: the small icon each color class shows ^w^
 const STATE_CLASS: Record<string, string> = {
   succeeded: "ok", ok: "ok", pass: "ok", running: "info", queued: "", failed: "bad", fail: "bad", problem: "bad",
-  stopped: "", unknown: "", warn: "warn",
+  bad: "bad", stopped: "", unknown: "", warn: "warn", info: "info",
 };
+const MARK: Record<string, IconName> = { ok: "check", bad: "x", warn: "alert", info: "info" };
 
-/** A state as a coloured mark and words: "● succeeded", spinner while running. */
-// StateBadge: a colored dot (or a spinner while running) and the state's words UwU
-export function StateBadge({ state, label }: { state: string; label?: string }) {
+/** A state as a small icon and words, like Proxmox's grids: "✓ succeeded", "✗ failed" in red, a spinner while running. */
+// StateBadge: an icon (check, x, warning sign, i; a spinner while running; `icon` picks another one, e.g. play for a
+// running VM) and the state's words. Neutral states (stopped, unknown) show just the words UwU
+export function StateBadge({ state, label, icon }: { state: string; label?: string; icon?: IconName }) {
+  const color = STATE_CLASS[state] ?? "";
+  const mark = icon ?? MARK[color];
   return (
-    <span className={`status ${STATE_CLASS[state] ?? ""}`}>
-      {state === "running" ? <span className="spinner" /> : <i aria-hidden="true" />}
+    <span className={`status ${color}`}>
+      {state === "running" ? <span className="spinner" /> : mark && <Icon name={mark} size={14} />}
       {label ?? state}
     </span>
   );
 }
 
-// Card: a white box with an optional title bar (title + action buttons) and a body >w<
+// Card: a panel (a square box) with an optional grey title bar (title + action buttons) and a body >w<
 export function Card({ title, actions, children, bodyClass = "card-body" }: {
   title?: ReactNode; actions?: ReactNode; children: ReactNode; bodyClass?: string;
 }) {

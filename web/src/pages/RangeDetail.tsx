@@ -136,7 +136,8 @@ function Summary({ data, canOperate, onError }: { data: Detail; canOperate: bool
           {/* Status, spec version (with "changed since the last build"), layout, last build, verification */}
           <dl className="kv">
             <dt>Status</dt>
-            <dd>{vmCount ? <StateBadge state={running === vmCount ? "ok" : running ? "warn" : "unknown"} label={`${running} of ${vmCount} VMs running`} />
+            <dd>{vmCount ? <StateBadge state={running === vmCount ? "ok" : running ? "warn" : "unknown"} icon={running ? "play" : "stop"}
+              label={`${running} of ${vmCount} VMs running`} />
               : "not built"}</dd>
             <dt>Spec version</dt>
             <dd><span className="mono">{data.version}</span>{vmCount > 0 && deployed && deployed !== data.version &&
@@ -171,7 +172,7 @@ function Summary({ data, canOperate, onError }: { data: Detail; canOperate: bool
                     {/* The row's cells (the power cell doesn't open the VM page) */}
                     <td className="nowrap"><b>{machine.name}</b></td>
                     <td>{vm ? vm.vmid : "–"}</td>
-                    <td className="nowrap">{vm ? <StateBadge state={vm.status === "running" ? "ok" : "unknown"} label={vm.status} /> : <span className="muted">not built</span>}</td>
+                    <td className="nowrap">{vm ? <StateBadge state={vm.status === "running" ? "ok" : "unknown"} icon={vm.status === "running" ? "play" : "stop"} label={vm.status} /> : <span className="muted">not built</span>}</td>
                     <td>{machine.segment}</td>
                     <td className="mono">{machine.address}</td>
                     <td>{machine.os}</td>
