@@ -80,6 +80,18 @@ def test_dependency_cycle(cfg):
     assert e.value.code == "dependency_cycle"
 
 
+# login_script sets the Administrator password with exactly the lines prep_script uses (domain Administrator on a
+# DC, local one elsewhere), quoted safely, and prints LOGIN_OK at the end ^w^
+def test_login_script_sets_the_password_like_prep():
+    login = windows.login_script("it's-a-p4ss")
+    prep = windows.prep_script("dc1", "10.61.0.10", 24, "10.61.0.1", ["1.1.1.1"], "it's-a-p4ss")
+    first, rest = login.split("\n", 1)
+    password_lines = rest.rsplit(f"'{windows.LOGIN_OK}'", 1)[0]
+    assert first == "$cs = Get-CimInstance Win32_ComputerSystem" and login.rstrip().endswith(f"'{windows.LOGIN_OK}'")
+    assert password_lines in prep and "'it''s-a-p4ss'" in password_lines
+    assert "Set-ADAccountPassword" in password_lines and "Set-LocalUser" in password_lines
+
+
 # Scripts quote safely (a password with ' inside), include licensing and the evaluation renewal, wrap roles with
 # their variables, and probe with TcpClient OwO
 def test_scripts_quote_and_wrap():

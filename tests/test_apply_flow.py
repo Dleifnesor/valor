@@ -70,7 +70,9 @@ def run(cfg, monkeypatch):
     monkeypatch.setattr(A, "stamp", lambda pve, s, vm, vmid, conv: log.append(("stamp", vm.host)))
     monkeypatch.setattr(A, "configure_wireguard", lambda pve, s, vmid, uplink, steps: None)
     monkeypatch.setattr(A, "range_vms", lambda pve, name: [])
-    return lambda: (A.apply(FakePVE(cfg), spec), log)
+    runner = lambda: (A.apply(FakePVE(cfg), spec), log)
+    runner.log = log                    # still readable when the build raises
+    return runner
 
 
 # Every host gets login, roles, baseline and a stamp; the build egress opens once, BEFORE the hosts converge, and the
@@ -98,6 +100,47 @@ def test_a_failing_host_closes_the_build_window(run, monkeypatch):
     with pytest.raises(A.ValorError):
         run()
     assert policies == ["build", "final"]                             # never left open after a failure
+
+
+# Every VM, the router included, gets the range login BEFORE anything that can fail (the build window, roles,
+# baselines, the router's own setup), so a build that fails half-way still leaves consoles that take the password
+# the UI shows (the router used to get it last and kept its template password when a host's role failed) ^w^
+def test_every_console_gets_the_login_before_anything_can_fail(run, monkeypatch):
+    def boom(*a, **k):
+        raise A.ValorError("role_failed", "nginx failed")
+    monkeypatch.setattr(A, "run_roles", boom)
+    with pytest.raises(A.ValorError):
+        run()
+    log = run.log
+    logins = [i for i, entry in enumerate(log) if entry[0] == "login"]
+    assert {log[i][1] for i in logins} == {"rtr", "web", "pc"}
+    assert max(logins) < log.index(("policy", "build"))              # before the build window opens
+
+
+# set_windows_login: the Administrator password through a script file; a failure says which host, with the
+# password masked in the details OwO
+def test_windows_console_login_fails_loudly_without_showing_the_password():
+    login = {"username": "valor", "password": "abcde-fgh23-jkmn4-pqrs5"}
+    scripts = []
+
+    class Out(Res):
+        ok, out = True, "Set-LocalUser : denied for abcde-fgh23-jkmn4-pqrs5"
+
+        def tail(self):
+            return self.out
+
+    class WindowsPVE(FakePVE):
+        def ps(self, vmid, body, timeout=900):
+            scripts.append(body)
+            return Out()
+
+    vm = A.Desired("dc1", False, "windows-server-2022", 0, 2, 4096, 40, [], [], "lan", "10.71.0.20",
+                   family="windows")
+    with pytest.raises(A.ValorError) as e:
+        A.set_console_login(WindowsPVE(None), vm, 101, login, A.Steps(lambda *a, **k: None))
+    assert e.value.code == "login_failed" and e.value.host == "dc1"
+    assert "***" in str(e.value.details) and login["password"] not in str(e.value.details)
+    assert scripts == [A.windows.login_script(login["password"])]   # the script carries it, never a command line
 
 
 # _mac() reads the MAC out of a NIC setting ^w^

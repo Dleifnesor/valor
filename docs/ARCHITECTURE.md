@@ -126,10 +126,12 @@ flowchart LR
 3. **Apply** (`apply.apply`), in this order:
    - delete VMs to be replaced or removed; create VMs (linked clones of templates, or an empty VM plus installer
      and kickstart CDs for `install: iso`); resize; change ISO media; start;
-   - wait for the guest agents, Windows setup and cloud-init; map the router's NICs to interface names by MAC;
+   - wait for the guest agents, Windows setup and cloud-init; then set the range login on every VM being
+     (re)configured, the router included, before anything that can fail, so a half-finished build never leaves
+     consoles that refuse the password the UI shows; map the router's NICs to interface names by MAC;
    - **router: temporary build egress**, so every segment can reach package mirrors;
    - per host, in waves (a host whose role waits for another, such as an AD member and its domain controller, comes
-     later): range login, roles, baseline;
+     later): Windows preparation, roles, baseline;
    - **router: final policy**, also restored when a build fails, so egress is never left open; WireGuard;
    - stamp the spec version on every VM.
 

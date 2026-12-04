@@ -18,11 +18,13 @@ their Linux counterparts (roles.py, baseline.py).
 # Lazy type hints UwU
 from __future__ import annotations
 
-# The marker lines ^w^: REBOOT = "please restart the VM, then run me again"; PREP_OK = "preparation finished".
+# The marker lines ^w^: REBOOT = "please restart the VM, then run me again"; PREP_OK = "preparation finished";
+# LOGIN_OK = "the Administrator password is set" (login_script).
 # PREP_VERSION is part of every Windows host's converge fingerprint: bump it when prep_script changes, and every
 # Windows host gets prepared again on its next build >w<
 REBOOT = "VALOR-REBOOT-REQUIRED"
 PREP_OK = "VALOR-PREP-OK"
+LOGIN_OK = "VALOR-LOGIN-OK"
 PREP_VERSION = 2          # part of a Windows host's converge hash: bump when the preparation changes
 
 # Range VMs are test systems running Windows from evaluation media (no product key). Before an evaluation period runs
@@ -56,6 +58,25 @@ def q(value) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+# _set_password: the PowerShell lines that give the Administrator the range login. They need $cs (the computer
+# system) to be set first. On a domain controller (DomainRole >= 4) there are no local accounts, so the DOMAIN
+# Administrator gets it; anywhere else the local Administrator (never expiring, and enabled) OwO
+def _set_password(password: str) -> str:
+    return (f"$pw = ConvertTo-SecureString {q(password)} -AsPlainText -Force\n"
+            "if ($cs.DomainRole -ge 4) { Import-Module ActiveDirectory; "
+            "Set-ADAccountPassword -Identity Administrator -Reset -NewPassword $pw }\n"
+            "else { Set-LocalUser -Name Administrator -Password $pw -PasswordNeverExpires $true; "
+            "Enable-LocalUser -Name Administrator }\n")
+
+
+# login_script: ONLY the Administrator password, the same lines prep_script runs. A build runs it on every Windows
+# VM as soon as Windows is ready, so the console takes the password the UI shows even when the build fails before
+# this host's turn. Prints LOGIN_OK when done ^w^
+def login_script(password: str) -> str:
+    """The Administrator password (the range login) on its own, as prep_script sets it. Prints LOGIN_OK."""
+    return f"$cs = Get-CimInstance Win32_ComputerSystem\n{_set_password(password)}'{LOGIN_OK}'\n"
+
+
 # prep_script: the preparation script for one Windows host UwU
 #   name     the computer name; address/prefix/gateway = its static IPv4; dns = DNS servers
 #   password the range login for the Administrator (None = leave it alone)
@@ -64,14 +85,8 @@ def prep_script(name: str, address: str, prefix: int, gateway: str, dns: list[st
     """Hostname, Administrator password, static IPv4, DNS, network profile and licensing (no license checks, the
     evaluation renewed). Idempotent; prints REBOOT when the rename or a rearm needs one. DNS stays as a role set it
     (e.g. pointing at a domain controller) once a role took it over."""
-    # On a domain controller (DomainRole >= 4) there are no local accounts: the domain's Administrator gets it.
-    # The password part (only when there's a password): on a domain controller set the DOMAIN Administrator's
-    # password, otherwise the local Administrator's (never expiring, and enabled) OwO
-    set_password = (f"$pw = ConvertTo-SecureString {q(password)} -AsPlainText -Force\n"
-                    "if ($cs.DomainRole -ge 4) { Import-Module ActiveDirectory; "
-                    "Set-ADAccountPassword -Identity Administrator -Reset -NewPassword $pw }\n"
-                    "else { Set-LocalUser -Name Administrator -Password $pw -PasswordNeverExpires $true; "
-                    "Enable-LocalUser -Name Administrator }\n") if password else ""
+    # The password part (only when there's a password), shared with login_script OwO
+    set_password = _set_password(password) if password else ""
     # The script, step by step ^w^ (doubled braces = literal braces; doubled backslashes = single ones in registry paths):
     #   - keep the hardware clock in UTC (Proxmox gives Windows VMs a UTC clock)
     #   - set the password (above)

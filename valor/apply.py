@@ -12,11 +12,12 @@ decided). A build goes through these phases:
   1. validate the spec against the cluster and compute the plan (stop here if nothing changes)
   2. delete VMs the plan removes or replaces
   3. create (clone or install) new VMs, resize / restart changed ones
-  4. wait until every guest is up: guest agent, Windows setup, cloud-init
+  4. wait until every guest is up: guest agent, Windows setup, cloud-init - then set the range login on every VM
+     the build (re)configures, router included, before anything else can fail
   5. map the router's NICs to interface names inside it
   6. open temporary internet egress on the router, then converge the hosts in waves (a host after the hosts its
-     roles wait for): login, roles, baseline - and close the egress again, also when a host fails
-  7. converge the router itself: login, baseline, final firewall policy, WireGuard
+     roles wait for): Windows prep, roles, baseline - and close the egress again, also when a host fails
+  7. converge the router itself: baseline, final firewall policy, WireGuard
   8. stamp every VM with the spec version it now matches
 
 Each step is recorded (Steps), which gives the progress events in the UI, the build journal, and - when something
@@ -425,6 +426,27 @@ def set_login(pve: PVE, vm: Desired, vmid: int, login: dict | None, steps: Steps
                              details=result.err[-300:])
 
 
+# set_windows_login: the same for Windows: the range login for the Administrator (the domain's on a domain
+# controller), through a PowerShell script file (never a command line) UwU
+def set_windows_login(pve: PVE, vm: Desired, vmid: int, login: dict | None, steps: Steps) -> None:
+    """Administrator password (the range login) on a Windows guest, the same way windows_prep sets it."""
+    if not login:
+        return
+    with steps.step("console login", vm.host):
+        result = pve.ps(vmid, windows.login_script(login["password"]), timeout=300)
+        if not result.ok or windows.LOGIN_OK not in result.out:
+            raise ValorError("login_failed", f"could not set the Administrator password on {vm.host}", host=vm.host,
+                             details=_hide(result.tail(), login))
+
+
+# set_console_login: the range login on one VM, whichever its OS family >w<
+def set_console_login(pve: PVE, vm: Desired, vmid: int, login: dict | None, steps: Steps) -> None:
+    if vm.family == "windows":
+        set_windows_login(pve, vm, vmid, login, steps)
+    else:
+        set_login(pve, vm, vmid, login, steps)
+
+
 # WINDOWS_READY: a PowerShell check that prints READY once Windows finished its first-boot setup OwO
 WINDOWS_READY = ("$s = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Setup\\State' "
                  "-ErrorAction SilentlyContinue).ImageState; if ($s -eq 'IMAGE_STATE_COMPLETE') { 'READY' } else { $s }")
@@ -632,6 +654,7 @@ class _Build:
         self.desired: list[Desired] = []
         self.actions: dict[str, dict] = {}         # host -> plan action
         self.vmids: dict[str, int] = {}            # host -> VMID
+        self.from_iso: list[Desired] = []          # hosts installing from ISO in this build (up only in phase 6)
 
     # run: the whole build, phase by phase ^w^
     def run(self) -> dict:
@@ -652,10 +675,12 @@ class _Build:
         uplink_mac = self.delete_old_vms(plan["actions"])
         self.create_and_update_vms(uplink_mac)
         self.result["vmids"] = self.vmids
-        # Phase 4: wait until the guests are usable (ISO installs come later) OwO
-        from_iso = [vm for vm in self.desired
-                    if vm.hw.get("install") == "iso" and self.action(vm) in ("create", "replace")]
+        # Phase 4: wait until the guests are usable (ISO installs come later), then give them the range login right
+        # away, so the consoles take the password the UI shows even if a later phase fails OwO
+        from_iso = self.from_iso = [vm for vm in self.desired
+                                    if vm.hw.get("install") == "iso" and self.action(vm) in ("create", "replace")]
         self.wait_for_guests(from_iso)
+        self.set_console_logins(from_iso)
 
         # Phase 5: find the router's interface names ^w^
         router = self.desired[0]
@@ -797,6 +822,15 @@ class _Build:
             raise ValorError("cloud_init_failed", f"cloud-init failed on {vm.host}", host=vm.host,
                              details=result.tail())
 
+    # set_console_logins: the range login on every VM this build (re)configures, the router included, in parallel ^w^
+    def set_console_logins(self, from_iso: list[Desired]) -> None:
+        """The range login on every VM this build (re)configures, as soon as its guest is up and before any role,
+        baseline or policy runs. It used to come with each VM's own converge step (the router's at the very end), so
+        a build that failed half-way left VMs whose consoles refused the password the UI shows. Every VM is tried
+        even when one fails. Hosts installing from ISO only exist later: converge_host sets theirs."""
+        vms = [vm for vm in self.desired if self.action(vm) in CONVERGE_ACTIONS and vm not in from_iso]
+        self.in_parallel(lambda vm: set_console_login(self.pve, vm, self.vmids[vm.host], self.login, self.steps), vms)
+
     @staticmethod
     # in_parallel: run work(vm) for every VM, 4 at a time; the first error is raised OwO
     def in_parallel(work, vms: list[Desired]) -> None:
@@ -849,13 +883,13 @@ class _Build:
             raise errors[0]
         return report
 
-    # converge_host: Windows prep or the Linux console login, then roles, then the baseline, then stamp the VM with its
-    # converge fingerprint ^w^
+    # converge_host: Windows prep (or the console login of a host that was just installed from ISO: the others got
+    # theirs in phase 4), then roles, then the baseline, then stamp the VM with its converge fingerprint ^w^
     def converge_host(self, vm: Desired) -> tuple[str, dict]:
         vmid = self.vmids[vm.host]
         if vm.family == "windows":
             windows_prep(self.pve, self.spec, vm, vmid, self.login, self.steps)
-        else:
+        elif vm in self.from_iso:
             set_login(self.pve, vm, vmid, self.login, self.steps)
         roles = run_roles(self.pve, self.spec, vm, vmid, self.steps, self.login)
         baseline = run_baseline(self.pve, self.spec, vm, vmid, self.steps)
@@ -864,15 +898,14 @@ class _Build:
 
     # ---- phase 7: converge the router ----
 
-    # converge_router: when the router changed: login and baseline; ALWAYS the final policy; when it changed: WireGuard;
-    # then stamp it UwU
+    # converge_router: when the router changed: baseline (its login was set in phase 4); ALWAYS the final policy; when
+    # it changed: WireGuard; then stamp it UwU
     def converge_router(self, router: Desired, router_changed: bool, ifmap, uplink) -> dict:
         """The final policy is loaded whenever anything was built (it also ends the build egress); the router's own
-        setup only runs when the router itself changed."""
+        setup only runs when the router itself changed. Its console login was already set in phase 4."""
         report = {}
         vmid = self.vmids[ROUTER]
         if router_changed:
-            set_login(self.pve, router, vmid, self.login, self.steps)
             report[ROUTER] = {"baseline": run_baseline(self.pve, self.spec, router, vmid, self.steps)}
         with self.steps.step("router: final policy", ROUTER):
             self.policy(ifmap, uplink, build_egress=False)
