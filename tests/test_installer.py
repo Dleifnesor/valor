@@ -192,3 +192,80 @@ def test_bridge_check_ignores_formatting():
     assert removed == [] and "auto vmbr100" in added
     removed, _ = _new_lines(before, after.replace("\tgateway 10.0.0.1\n", ""))
     assert removed == ["gateway 10.0.0.1"]
+
+
+# FakeGuest: a VALOR VM whose guest agent can be "restarting" (None = the call fails like pvesh does then); the first
+# state answers provision()'s "is an earlier setup still running?" check UwU
+class FakeGuest:
+    """Answers provision()'s guest-agent calls: state checks and log reads come from the given lists, in order."""
+
+    def __init__(self, states, logs, launch_lost=False):
+        self.states, self.logs, self.scripts, self.files = list(states), list(logs), [], {}
+        self.launch_lost = launch_lost
+
+    def check(self, node, vmid, body, timeout=120):
+        from installer.sh import CommandError
+        self.scripts.append(body)
+        if "&& echo running" in body:
+            state = self.states.pop(0)
+            if state is None:
+                raise CommandError(["pvesh"], 255, "", "Agent error: PID 123 does not exist")
+            return state + "\n"
+        if "systemd-run" in body and self.launch_lost:     # the unit started, then setup restarted the agent
+            raise CommandError(["pvesh"], 255, "", "Agent error: PID 99 does not exist")
+        return ""
+
+    def write_file(self, node, vmid, path, data, mode="0600"):
+        self.files[path] = data
+
+    def read_file(self, node, vmid, path):
+        from installer.sh import CommandError
+        log = self.logs.pop(0) if len(self.logs) > 1 else self.logs[0]
+        if log is None:
+            raise CommandError(["pvesh"], 255, "", "QEMU guest agent is not running")
+        return log
+
+
+# provision(): run it against a FakeGuest, with no payload to build and no waiting >w<
+def provision_with(monkeypatch, fake):
+    from types import SimpleNamespace
+    from installer import appliance
+    monkeypatch.setattr(appliance, "guest", fake)
+    monkeypatch.setattr(appliance, "payload", lambda: b"payload")
+    monkeypatch.setattr(appliance.time, "sleep", lambda seconds: None)
+    appliance.provision(None, SimpleNamespace(node="pve-a"), 5999, "upgrade", {"config.toml": "x"})
+
+
+# setup.sh keeps running while its apt step restarts the guest agent; every step line is shown once OwO
+def test_provision_follows_setup_through_an_agent_restart(monkeypatch, capsys):
+    first = "[1] VALOR 0.2 - upgrade\n[2] operating system packages\n"
+    fake = FakeGuest(states=["lost", "running", None, None, "running", "0"],
+                     logs=[first, None, None, first + "[3] services\n", first + "[3] services\n[4] done\n"],
+                     launch_lost=True)
+    provision_with(monkeypatch, fake)
+    out = capsys.readouterr().out
+    for line in ("[1] VALOR 0.2 - upgrade", "[2] operating system packages", "[3] services", "[4] done"):
+        assert out.count(line) == 1, line
+    assert out.count("guest agent is not answering") == 1 and "appliance setup finished" in out
+    start = next(s for s in fake.scripts if "systemd-run" in s)
+    assert "--unit=valor-setup" in start and "/run/valor-setup.sh upgrade" in start
+    assert fake.scripts.index("rm -f /run/valor-setup.exit") < fake.scripts.index(start)
+    runner = fake.files["/run/valor-setup.sh"]
+    assert 'setup.sh "$1" > /var/log/valor-setup.log 2>&1' in runner and 'echo "$?" > /run/valor-setup.exit' in runner
+
+
+# A failed setup and a setup that vanished without an exit code both stop the installer with the log's last lines ^w^
+@pytest.mark.parametrize("state, why", [("1", "failed (exit 1)"), ("lost", "ended without an exit code")])
+def test_provision_reports_a_failed_setup(monkeypatch, state, why):
+    log = "[1] VALOR 0.2 - upgrade\nERROR: setup failed at line 40 (exit 1)\n"
+    with pytest.raises(SystemExit) as e:
+        provision_with(monkeypatch, FakeGuest(states=["lost", state], logs=[log]))
+    assert why in str(e.value) and "ERROR: setup failed at line 40" in str(e.value)
+
+
+# An earlier setup that is still running (its installer was stopped) is left alone: nothing is copied over its files >w<
+def test_provision_waits_for_an_earlier_setup(monkeypatch):
+    fake = FakeGuest(states=["running"], logs=[""])
+    with pytest.raises(SystemExit) as e:
+        provision_with(monkeypatch, fake)
+    assert "still running" in str(e.value) and not fake.files and len(fake.scripts) == 1

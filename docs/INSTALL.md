@@ -184,3 +184,4 @@ web UI answers with a valid certificate, and the engine's token gets HTTP 403 on
 | The browser warns about the certificate | Download `https://<vm>/ca.crt` (also linked on the sign-in page) and add it to your OS or browser trust store. |
 | "cannot verify the Proxmox API certificate" | The node uses a custom certificate that doesn't cover its IP address. Make sure the node's FQDN resolves, or reinstall the default certificate. |
 | Setup failed inside the VM | `qm guest exec <vmid> -- tail -50 /var/log/valor-setup.log`, fix, run the installer again (it resumes). |
+| "an earlier appliance setup is still running" | A stopped installer leaves setup running in the VM. Wait until `qm guest exec <vmid> -- systemctl is-active valor-setup` says `inactive`, then run the installer again. |
