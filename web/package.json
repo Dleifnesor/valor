@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "typecheck": "tsc -b"
+    "build": "tsc -b && node scripts/check-text.mjs && vite build",
+    "typecheck": "tsc -b && node scripts/check-text.mjs"
   },
   "dependencies": {
     "@novnc/novnc": "^1.7.0",

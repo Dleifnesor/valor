@@ -6,7 +6,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 // API helpers, shared types, hooks, UI pieces, the tree, task log, menu host, and every page UwU
 import { ApiError, get, post, setCsrf, setUnauthenticatedHandler } from "./api";
 import { Me, RangeRow } from "./types";
-import { go, useApi, useRoute, useStored } from "./hooks";
+import { go, useApi, useNewVersion, useRoute, useStored } from "./hooks";
 import { DropButton, Icon, Loading, Logo, MenuEntry, Modal, PageGuard, View } from "./components/ui";
 import { ResourceTree, Selection } from "./components/Tree";
 import { TaskLog } from "./components/TaskLog";
@@ -92,6 +92,7 @@ function Shell({ me, setMe }: { me: Me; setMe: (session: Me | null) => void }) {
   const [logOpen, setLogOpen] = useStored("valor-tasklog", true);
   const [logTab, setLogTab] = useState<"tasks" | "notes">("tasks");
   const [task, setTask] = useState<string | null>(null);
+  const newVersion = useNewVersion();                                               // VALOR was upgraded meanwhile
   const isAdmin = me.user.role === "admin";
   const canOperate = isAdmin || me.user.role === "operator";
 
@@ -169,7 +170,7 @@ function Shell({ me, setMe }: { me: Me; setMe: (session: Me | null) => void }) {
   // The shell UwU
   return (
     <div className={`shell${logOpen ? "" : " log-closed"}${treeHidden ? " tree-hidden" : ""}`}>
-      {/* Header: tree toggle, logo and version, search, create buttons (operators), user menu */}
+      {/* Header: tree toggle, logo and version, search, "new version" (after an upgrade), create buttons (operators), user menu */}
       <header className="topbar">
         <button className="btn ghost menu-btn" onClick={toggleTree} aria-controls="resource-tree" aria-label="Resources"
           title="Show or hide the resource tree">
@@ -182,6 +183,12 @@ function Shell({ me, setMe }: { me: Me; setMe: (session: Me | null) => void }) {
         </a>
         <Search ranges={ranges.data?.ranges ?? []} />
         <span className="grow" />
+        {newVersion && (
+          <button className="btn update-btn" onClick={() => window.location.reload()}
+            title="VALOR was upgraded while this page was open. Reload to use the new version.">
+            <Icon name="refresh" size={15} /> <span className="hide-narrow">New version ·</span> Reload
+          </button>
+        )}
         {canOperate && (
           <>
             <button className="btn primary" onClick={() => go("ranges/new")}><Icon name="plus" size={15} /> Create range</button>

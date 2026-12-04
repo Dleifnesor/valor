@@ -214,9 +214,9 @@ function ToolStep({ step, live }: { step: Step; live: boolean }) {
   );
   // Folded unless it's running or waiting for approval >w<
   return (
-    <Fold live={live && (step.status === "running" || step.status === "pending")} className={`step tool ${step.status}`}
+    <Fold live={live && (step.status === "running" || step.status === "pending")} className={`step tool ${step.status ?? ""}`}
       summary={<>
-        <span className={`step-icon ${step.status}`}>{step.status === "running" ? <span className="spinner" /> : icon && <Icon name={icon} size={14} />}</span>
+        <span className={`step-icon ${step.status ?? ""}`}>{step.status === "running" ? <span className="spinner" /> : icon && <Icon name={icon} size={14} />}</span>
         <span className="step-name">{step.name?.replace(/_/g, " ")}</span>
         <span className="step-summary mono">{step.summary}</span>
         <span className="muted small step-meta">

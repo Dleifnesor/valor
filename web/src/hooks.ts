@@ -47,6 +47,32 @@ export function useStored(key: string, initial: boolean): [boolean, (v: boolean)
   return [value, set];
 }
 
+// ENTRY: the built app's entry script as index.html names it (/assets/index-<hash>.js; a new build has a new hash)
+const ENTRY = /src="(\/assets\/index-[^"]+\.js)"/;
+
+// useNewVersion: true once the server has a newer build of the UI than the one running in this tab (VALOR was
+// upgraded while the tab stayed open, so its JavaScript is the old one until a reload). It reads index.html (never
+// cached) every 5 minutes and whenever the tab comes back into view, and compares the entry script's name OwO
+export function useNewVersion(): boolean {
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    const mine = document.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/index-"]')?.getAttribute("src");
+    if (!mine || newer) return;                       // the dev server has no built entry to compare
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const page = await fetch("/", { cache: "no-store" });
+        const theirs = page.ok ? ENTRY.exec(await page.text())?.[1] : undefined;
+        if (theirs && theirs !== mine) setNewer(true);
+      } catch { /* offline, or VALOR is restarting: the next check will tell */ }
+    };
+    const timer = window.setInterval(check, 5 * 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  }, [newer]);
+  return newer;
+}
+
 // Loaded: what useApi returns: the data, the error, loading or not, and reload() UwU
 export interface Loaded<T> {
   data: T | null;

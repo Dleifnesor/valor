@@ -11,8 +11,11 @@ import type { VerifyError, VerifySummary } from "../types";
 /** A verification in a few words: "passed · 12/12 tests", "failed · 10/12 tests", or "could not run". */
 // verifyLabel: for the range list and the summary; a verification that stopped with an error has no counts >w<
 export function verifyLabel(result: { ok: boolean; summary?: VerifySummary | null }): string {
-  if (!result.summary) return result.ok ? "passed" : "could not run";
-  return `${result.ok ? "passed" : "failed"} · ${result.summary.tests_passed}/${result.summary.tests_total} tests`;
+  const summary = result.summary;
+  if (!summary || !Number.isFinite(summary.tests_passed) || !Number.isFinite(summary.tests_total)) {
+    return result.ok ? "passed" : "could not run";
+  }
+  return `${result.ok ? "passed" : "failed"} · ${summary.tests_passed}/${summary.tests_total} tests`;
 }
 
 /** Checks that could not run (a VM's guest agent failing): they count as failed, and this says why. */
@@ -225,7 +228,7 @@ function Compliance({ report }: { report: ComplianceReport | { error: string } }
 function Evidences({ items }: { items: Evidence[] }) {
   const groups = new Map<string, { title: string; pass: boolean; hosts: string[]; detail?: string }>();
   for (const item of items) {
-    const key = item.kind === "control" ? `c:${item.control}` : `d:${item.check}`;
+    const key = item.kind === "control" ? `c:${item.control ?? item.title}` : `d:${item.check ?? item.title}`;
     const group = groups.get(key) ?? { title: item.title, pass: true, hosts: [], detail: item.detail };
     group.pass = group.pass && item.pass;
     if (item.host) group.hosts.push(item.pass ? item.host : `${item.host} (fail)`);
