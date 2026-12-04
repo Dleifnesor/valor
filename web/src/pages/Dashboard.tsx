@@ -52,10 +52,10 @@ export function Dashboard({ ranges, canOperate }: { ranges: RangeRow[] | null; c
     <>
       {/* Top row: three summary cards */}
       <div className="summary-row">
-        {/* Health: a big ok/bad mark, the count, which checks fail, and the job queue */}
+        {/* Health: a big check or warning sign (like Proxmox's), the count, which checks fail, and the job queue */}
         <Card title="Health">
           <div className="health">
-            <span className={`health-mark ${problems.length ? "bad" : "ok"}`}><Icon name={problems.length ? "info" : "check"} size={18} /></span>
+            <span className={`health-mark ${problems.length ? "bad" : "ok"}`}><Icon name={problems.length ? "alert" : "check-circle"} size={40} /></span>
             <div>
               <b>{problems.length ? `${problems.length} of ${data.checks.length} checks need attention` : `All ${data.checks.length} checks pass`}</b>
               {problems.length > 0 && <div className="error-text small">{problems.map((check) => check.name).join(", ")}</div>}
@@ -69,8 +69,8 @@ export function Dashboard({ ranges, canOperate }: { ranges: RangeRow[] | null; c
         <Card title="Guests">
           <dl className="kv">
             <dt>Ranges</dt><dd>{ranges?.length ?? "–"} ({(ranges ?? []).filter((range) => range.vms).length} built)</dd>
-            <dt>Running VMs</dt><dd><StateBadge state={running ? "ok" : "unknown"} label={String(running)} /></dd>
-            <dt>Stopped VMs</dt><dd><StateBadge state="unknown" label={String(vms - running)} /></dd>
+            <dt>Running VMs</dt><dd><StateBadge state={running ? "ok" : "unknown"} icon="play" label={String(running)} /></dd>
+            <dt>Stopped VMs</dt><dd><StateBadge state="unknown" icon="stop" label={String(vms - running)} /></dd>
           </dl>
         </Card>
         {/* Resources: node, CPU threads, free memory and storage */}
@@ -110,7 +110,7 @@ export function Dashboard({ ranges, canOperate }: { ranges: RangeRow[] | null; c
                     <td className="fill"><span className="clip">{range.error ?? range.description}</span></td>
                     <td className="nowrap">{range.segments ?? "–"} segments · {range.hosts ?? "–"} hosts</td>
                     <td className="nowrap">{range.vms ? <StateBadge state={range.running === range.vms ? "ok" : range.running ? "warn" : "unknown"}
-                      label={`${range.running}/${range.vms} running`} /> : <span className="muted">not built</span>}</td>
+                      icon={range.running ? "play" : "stop"} label={`${range.running}/${range.vms} running`} /> : <span className="muted">not built</span>}</td>
                     <td className="nowrap">{range.last_apply ? <><StateBadge state={range.last_apply.ok ? "ok" : "failed"}
                       label={range.last_apply.ok ? "succeeded" : "failed"} /> <span className="muted small">· {ago(range.last_apply.started)}</span></> : "–"}</td>
                     <td className="nowrap">{range.last_verify ? <StateBadge state={range.last_verify.ok ? "ok" : "failed"}
