@@ -67,7 +67,7 @@ export function VmView({ range, host, console, canOperate }: {
           {/* Status: state, id, range, segment, address, gateways (router), OS, size, and whether it matches the spec */}
           <Card title="Status">
             <dl className="kv">
-              <dt>Status</dt><dd>{vm ? <StateBadge state={on ? "ok" : "unknown"} label={vm.status} /> : "not built"}</dd>
+              <dt>Status</dt><dd>{vm ? <StateBadge state={on ? "ok" : "unknown"} icon={on ? "play" : "stop"} label={vm.status} /> : "not built"}</dd>
               <dt>VMID</dt><dd>{vm?.vmid ?? "–"}</dd>
               <dt>Range</dt><dd><a href={`#/ranges/${range}`}>{range}</a></dd>
               <dt>Segment</dt><dd>{spec.segment}</dd>
