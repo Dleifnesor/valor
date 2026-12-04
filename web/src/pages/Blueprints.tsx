@@ -85,7 +85,7 @@ export function Blueprints({ canOperate }: { canOperate: boolean }) {
                     {/* Id and description (or why it's invalid) */}
                     <td>
                       <button className="link mono" onClick={() => setViewing(blueprint.id)}>{blueprint.id}</button>
-                      <div className="muted small">{blueprint.valid ? blueprint.description : `invalid: ${blueprint.error}`}</div>
+                      <div className="muted small">{blueprint.valid ? blueprint.description : `invalid: ${blueprint.error ?? "see the blueprint file"}`}</div>
                     </td>
                     {/* Hosts, segments, OSes, and a WireGuard badge */}
                     <td className="small">

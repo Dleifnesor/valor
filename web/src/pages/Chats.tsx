@@ -29,19 +29,22 @@ export function Chats({ isAdmin }: { isAdmin: boolean }) {
   const list = useApi<{ chats: ChatRow[] }>(`/api/chats?scope=${scope}${kind ? `&kind=${kind}` : ""}`, 15000);
   const [err, setErr] = useState<ApiError | null>(null);
   // href(): where a conversation opens (the builder, or the range page's chat); open() goes there >w<
-  const href = (chat: ChatRow) => chat.kind === "builder" ? `builder/${chat.id}` : `ranges/${chat.range}/chat/${chat.id}`;
+  const href = (chat: ChatRow) => chat.kind === "range" && chat.range ? `ranges/${chat.range}/chat/${chat.id}` : `builder/${chat.id}`;
   const open = (chat: ChatRow) => go(href(chat));
   // menu(): the right-click menu: open, open in a new tab, open the range, delete OwO
-  const menu = (chat: ChatRow): Menu => ({
-    title: chat.title || `Conversation ${chat.id}`,
-    items: [
-      { label: "Open", icon: "chat", onClick: () => open(chat) },
-      newTab(href(chat)),
-      chat.kind === "range" && { label: `Open range '${chat.range}'`, icon: "ranges", onClick: () => go(`ranges/${chat.range}`) },
-      "-",
-      { label: "Delete", icon: "trash", danger: true, onClick: () => remove(chat) },
-    ],
-  });
+  const menu = (chat: ChatRow): Menu => {
+    const range = chat.kind === "range" ? chat.range : null;
+    return {
+      title: chat.title || `Conversation ${chat.id}`,
+      items: [
+        { label: "Open", icon: "chat", onClick: () => open(chat) },
+        newTab(href(chat)),
+        typeof range === "string" && { label: `Open range '${range}'`, icon: "ranges", onClick: () => go(`ranges/${range}`) },
+        "-",
+        { label: "Delete", icon: "trash", danger: true, onClick: () => remove(chat) },
+      ],
+    };
+  };
   // remove(): delete after a confirmation, then reload the list ^w^
   const remove = async (chat: ChatRow) => {
     if (!window.confirm(`Delete the conversation "${chat.title || chat.id}"${chat.owner ? ` (${chat.owner})` : ""}?`)) return;

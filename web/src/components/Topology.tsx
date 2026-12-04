@@ -569,7 +569,7 @@ function NodePanel({ node, onConsole, nodeActions, onClose }: {
               <dt>OS</dt><dd>{node.os || "–"}</dd>
               {node.cores !== undefined && <><dt>Size</dt><dd>{node.cores} vCPU · {node.memory} MiB · {node.disk} GiB</dd></>}
               {!!node.roles?.length && <><dt>Roles</dt><dd>{node.roles.join(", ")}</dd></>}
-              <dt>VM</dt><dd>{node.vmid ? `${node.vmid} · ${node.status}` : "not built yet"}</dd>
+              <dt>VM</dt><dd>{node.vmid ? `${node.vmid} · ${node.status ?? "status unknown"}` : "not built yet"}</dd>
               {node.change && <><dt>Plan</dt><dd>{CHANGE_LABEL[node.change]}</dd></>}
               {!!node.reasons?.length && <><dt>Why</dt><dd>{node.reasons.join("; ")}</dd></>}
             </>

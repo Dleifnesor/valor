@@ -206,6 +206,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 .brand svg { color: var(--accent); flex: none; }
 .brand b { font-size: 16px; font-weight: 700; letter-spacing: 0.04em; }
 .brand .version { color: var(--muted); font-size: 13px; }
+/* "New version · Reload": VALOR was upgraded while the page was open */
+.btn.update-btn { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); font-weight: 600; }
+.btn.update-btn:hover { background: var(--warn-soft); border-color: var(--warn); filter: brightness(0.97); }
 .search { position: relative; display: flex; align-items: center; width: min(340px, 28vw); }
 .search > svg { position: absolute; left: 9px; color: var(--muted); pointer-events: none; }
 .search input { padding-left: 30px; height: 28px; min-height: 28px; }

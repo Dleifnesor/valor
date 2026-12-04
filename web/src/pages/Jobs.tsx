@@ -27,7 +27,7 @@ export function Jobs() {
 interface JobDetailData extends JobSummary {
   origin: string;
   progress: { steps_done: number; current: string | null };
-  recent_events: { t: string; event: string; step?: string; host?: string; name?: string; passed?: boolean;
+  recent_events: { t: string; event: string; step?: string; host?: string; name?: string; passed?: boolean | number;
     seconds?: number; error?: string; message?: string; total?: number }[];
   result?: Record<string, any>;
 }
@@ -35,12 +35,13 @@ interface JobDetailData extends JobSummary {
 // eventLine(): one event as a [mark, text] pair: … started, ✓ done, ✗ failed, • info; tests get ✓/✗ ^w^
 function eventLine(entry: JobDetailData["recent_events"][number]): [string, string] {
   switch (entry.event) {
-    case "step_start": return ["…", `${entry.step}${entry.host ? ` [${entry.host}]` : ""}`];
-    case "step_done": return ["✓", `${entry.step}${entry.host ? ` [${entry.host}]` : ""}${entry.seconds !== undefined ? ` (${entry.seconds} s)` : ""}`];
-    case "step_failed": return ["✗", `${entry.step}${entry.host ? ` [${entry.host}]` : ""}: ${entry.error ?? ""} ${entry.message ?? ""}`];
+    case "step_start": return ["…", `${entry.step ?? "step"}${entry.host ? ` [${entry.host}]` : ""}`];
+    case "step_done": return ["✓", `${entry.step ?? "step"}${entry.host ? ` [${entry.host}]` : ""}${entry.seconds !== undefined ? ` (${entry.seconds} s)` : ""}`];
+    case "step_failed": return ["✗", `${entry.step ?? "step"}${entry.host ? ` [${entry.host}]` : ""}: ${entry.error ?? ""} ${entry.message ?? ""}`];
     case "spec": return ["•", `spec ${(entry as any).range} version ${(entry as any).version}`];
-    case "test": return [entry.passed ? "✓" : "✗", `test: ${entry.name}`];
-    case "baseline": return ["•", `baseline ${entry.host}: ${entry.passed}/${entry.total} controls pass`];
+    case "test": return [entry.passed ? "✓" : "✗", `test: ${entry.name ?? "unnamed"}`];
+    case "baseline": return ["•", entry.total === undefined ? `baseline ${entry.host ?? ""}`
+      : `baseline ${entry.host ?? ""}: ${Number(entry.passed ?? 0)}/${entry.total} controls pass`];
     default: return ["•", `${entry.event} ${JSON.stringify({ ...entry, t: undefined, event: undefined })}`];
   }
 }
@@ -48,8 +49,8 @@ function eventLine(entry: JobDetailData["recent_events"][number]): [string, stri
 // A step's "started" line is noise once the step has finished: show only steps still running.
 function visible(events: JobDetailData["recent_events"]) {
   const finished = new Set(events.filter((e) => e.event === "step_done" || e.event === "step_failed")
-    .map((e) => `${e.step}|${e.host ?? ""}`));
-  return events.filter((e) => e.event !== "step_start" || !finished.has(`${e.step}|${e.host ?? ""}`));
+    .map((e) => `${e.step ?? ""}|${e.host ?? ""}`));
+  return events.filter((e) => e.event !== "step_start" || !finished.has(`${e.step ?? ""}|${e.host ?? ""}`));
 }
 
 // detailText(): an error's details as text people can read: a list one item per line, anything else as indented
